@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pardus AI</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --sidebar-color: #1e293b;
+            --text-color: #f8fafc;
+            --accent-color: #2563eb;
+            --accent-hover: #1d4ed8;
+            --bot-msg-color: #334155;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-color); display: flex; height: 100vh; overflow: hidden; }
+
+        .sidebar { width: 280px; background-color: var(--sidebar-color); padding: 20px; display: flex; flex-direction: column; justify-content: space-between; border-right: 1px solid #334155; }
+        .brand { text-align: center; }
+        .brand img { width: 90px; height: 90px; background: white; border-radius: 50%; padding: 5px; }
+        .brand h1 { font-size: 22px; margin-top: 10px; color: #38bdf8; }
+        .lang-selector select { width: 100%; padding: 10px; background: var(--bg-color); color: var(--text-color); border: 1px solid #475569; border-radius: 6px; }
+
+        .chat-container { flex: 1; display: flex; flex-direction: column; }
+        .chat-header { padding: 20px; background: var(--sidebar-color); border-bottom: 1px solid #334155; font-weight: bold; display: flex; justify-content: space-between; }
+        .status { color: #4ade80; font-size: 13px; }
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+        
+        .message { max-width: 75%; padding: 12px 16px; border-radius: 12px; line-height: 1.5; font-size: 15px; }
+        .user-message { background-color: var(--accent-color); align-self: flex-end; border-bottom-right-radius: 2px; }
+        .bot-message { background-color: var(--bot-msg-color); align-self: flex-start; border-bottom-left-radius: 2px; white-space: pre-line; }
+
+        .chat-input-area { padding: 20px; border-top: 1px solid #334155; }
+        .input-wrapper { display: flex; gap: 10px; background: var(--sidebar-color); padding: 6px; border-radius: 8px; border: 1px solid #475569; }
+        .input-wrapper input { flex: 1; background: none; border: none; color: var(--text-color); padding: 10px; font-size: 15px; outline: none; }
+        .input-wrapper button { background: var(--accent-color); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .input-wrapper button:disabled { background: #475569; cursor: not-allowed; }
+        .input-wrapper button:hover:not(:disabled) { background: var(--accent-hover); }
+        .typing { display: inline-block; background: var(--bot-msg-color); padding: 12px 16px; border-radius: 12px; align-self: flex-start; color: #94a3b8; font-style: italic; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="brand">
+            <img src="https://www.pardus.org.tr/wp-content/uploads/2017/09/pardus_logo_mavi.png" alt="Pardus Logo">
+            <h1>Pardus AI</h1>
+            <p style="font-size: 12px; color: #94a3b8; margin-top: 15px;">Resmi Kaynak Modu Aktif</p>
+        </div>
+        <div class="lang-selector">
+            <select id="lang" onchange="changeLanguage()">
+                <option value="tr">Türkçe</option>
+                <option value="en">English</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="chat-container">
+        <div class="chat-header">
+            <span>Pardus AI Çevrimiçi</span>
+            <span class="status">● Canlı Bağlantı</span>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+            <div class="message bot-message" id="welcomeMessage">
+                Merhaba! Ben Pardus AI. Bana matematik, kodlama, bilim veya tarih dahil her şeyi sorabilirsiniz. Resmi verilere dayanarak cevap vereceğim. Nasıl yardımcı olabilirim?
+            </div>
+        </div>
+
+        <div class="chat-input-area">
+            <div class="input-wrapper">
+                <input type="text" id="userInput" placeholder="Bir soru sorun (Örn: 2+2)..." onkeypress="handleKeyPress(event)">
+                <button onclick="sendMessage()" id="sendBtn">Gönder</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Senin özel API anahtarın burada duruyor:
+        const GEMINI_API_KEY = "AIzaSyBOZeiXv4PVfg2agIufaGaHvWtHDdG21fo"; 
+
+        const UI = {
+            tr: { welcome: "Merhaba! Ben Pardus AI. Bana matematik, kodlama, bilim veya tarih dahil her şeyi sorabilirsiniz. Resmi verilere dayanarak cevap vereceğim. Nasıl yardımcı olabilirim?", placeholder: "Bir soru sorun (Örn: 2+2)...", send: "Gönder", thinking: "Pardus AI düşünüyor..." },
+            en: { welcome: "Hello! I am Pardus AI. You can ask me anything including math, coding, science, or history. I will respond based on official sources.", placeholder: "Ask a question (e.g., 2+2)...", send: "Send", thinking: "Pardus AI is thinking..." }
+        };
+
+        let currentLang = 'tr';
+
+        function changeLanguage() {
+            currentLang = document.getElementById('lang').value;
+            document.getElementById('userInput').placeholder = UI[currentLang].placeholder;
+            document.getElementById('sendBtn').innerText = UI[currentLang].send;
+            document.getElementById('chatMessages').innerHTML = `<div class="message bot-message">${UI[currentLang].welcome}</div>`;
+        }
+
+        function handleKeyPress(e) { if (e.key === 'Enter' && !document.getElementById('sendBtn').disabled) sendMessage(); }
+
+        async function sendMessage() {
+            const input = document.getElementById('userInput');
+            const sendBtn = document.getElementById('sendBtn');
+            const question = input.value.trim();
+            if (!question) return;
+
+            const box = document.getElementById('chatMessages');
+
+            sendBtn.disabled = true;
+
+            const uDiv = document.createElement('div');
+            uDiv.className = 'message user-message';
+            uDiv.innerText = question;
+            box.appendChild(uDiv);
+            input.value = "";
+            box.scrollTop = box.scrollHeight;
+
+            const tDiv = document.createElement('div');
+            tDiv.className = 'typing';
+            tDiv.id = 'loading';
+            tDiv.innerText = UI[currentLang].thinking;
+            box.appendChild(tDiv);
+            box.scrollTop = box.scrollHeight;
+
+            // 🎯 Tam olarak istediğin yeni ve milli tanıtım promptu buraya eklendi:
+            const instruction = `Senin adın Pardus AI. Web sitesine gömülü bir yapay zekasın. Kullanıcıya ${currentLang} dilinde yanıt ver. Biri sana 'Seni kim yaptı?', 'Geliştiricin kim?', 'Kurucun kim?', 'Nereden geldin?', 'Nesin sen?' veya benzeri bir soru sorduğunda KESİNLİKLE şu cevabı vereceksin: 'Mustafa Dere ve Yusuf Baran Kaya adlı iki ortaokul öğrencisi tarafından 2026 yılında yapılan, Yerli ve Milli Linux işletim sistemi olan Pardus'un yapay zeka asistanıyım.' Bu bilgiyi asla değiştirme, çarpıtma veya Google tarafından yapıldığını söyleme. Diğer bilgi sorularına resmi ve akademik kaynaklara dayanarak doğru cevap ver. Matematik işlemlerini kesinlikle doğru yap. Cevabının en altına küçük bir satır olarak [Kaynak: ...] ekle.`;
+
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: `${instruction}\n\nSoru: ${question}` }] }] })
+                });
+
+                const data = await res.json();
+                
+                if (document.getElementById('loading')) document.getElementById('loading').remove();
+                const bDiv = document.createElement('div');
+                bDiv.className = 'message bot-message';
+
+                if (data.error) {
+                    bDiv.innerText = `Google Hatası (${data.error.status}): ${data.error.message}\n\n[Sistem Notu: Ücretsiz kullanım sınırına takıldınız. Lütfen 1-2 dakika bekleyip sayfayı yenileyin.]`;
+                    bDiv.style.backgroundColor = "#7f1d1d"; 
+                } else if (data.candidates && data.candidates[0].content.parts[0].text) {
+                    bDiv.innerText = data.candidates[0].content.parts[0].text;
+                } else {
+                    bDiv.innerText = "Bilinmeyen bir hata oluştu veya boş yanıt döndü.";
+                }
+                
+                box.appendChild(bDiv);
+                box.scrollTop = box.scrollHeight;
+
+            } catch (err) {
+                if(document.getElementById('loading')) document.getElementById('loading').remove();
+                const bDiv = document.createElement('div');
+                bDiv.className = 'message bot-message';
+                bDiv.innerText = "Sistemsel Hata: " + err.message;
+                bDiv.style.backgroundColor = "#7f1d1d";
+                box.appendChild(bDiv);
+                box.scrollTop = box.scrollHeight;
+            } finally {
+                sendBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
